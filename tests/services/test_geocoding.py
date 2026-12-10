@@ -84,3 +84,35 @@ def test_geocoder_result_outside_lower48_rejected(place_lookup_fixture):
 
 def test_in_lower48():
     assert in_lower48(39.0, -98.0) and not in_lower48(61.2, -149.9) and not in_lower48(21.3, -157.8)
+
+
+@pytest.mark.parametrize("text", ["43.65,-79.38", "25.67,-100.31", "42.30,-83.02"])
+def test_foreign_coordinates_inside_bbox_rejected(text):
+    with pytest.raises(OutsideServiceArea):
+        resolve_location(text)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"error": "Unable to geocode"},
+        [{"display_name": "no coordinates"}],
+        "oops",
+        [{"lat": "x", "lon": "1"}],
+    ],
+)
+@responses.activate
+def test_malformed_geocoder_payload_is_unavailable(place_lookup_fixture, payload):
+    responses.get(NOMINATIM, json=payload)
+    with pytest.raises(RoutingUnavailable):
+        resolve_location("some free text")
+
+
+@responses.activate
+def test_geocoder_results_are_cached(place_lookup_fixture):
+    responses.get(NOMINATIM, json=[{"lat": "38.8977", "lon": "-77.0365", "display_name": "White House"}])
+    first = resolve_location("1600 Pennsylvania Ave NW Washington")
+    second = resolve_location("  1600 pennsylvania ave nw washington ")
+    assert len(responses.calls) == 1
+    assert not first.from_cache and second.from_cache
+    assert (second.lat, second.lon) == (first.lat, first.lon)

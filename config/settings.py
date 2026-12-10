@@ -78,7 +78,7 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         "LOCATION": "fuel-route-planner",
-        "OPTIONS": {"MAX_ENTRIES": 2000},
+        "OPTIONS": {"MAX_ENTRIES": 500},  # routes are decimated to <=1 pt / 0.5 mi (~100 KB max)
     }
 }
 
@@ -106,6 +106,9 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {"anon": env("API_RATE_LIMIT", "60/min")},
+    # 0 = identify clients by the socket address, never by a client-supplied X-Forwarded-For.
+    # Behind N trusted proxies set API_NUM_PROXIES=N. (Throttle state is per worker process.)
+    "NUM_PROXIES": int(env("API_NUM_PROXIES", "0")),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 

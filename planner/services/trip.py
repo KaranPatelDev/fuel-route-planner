@@ -60,7 +60,7 @@ def plan_trip(
 
     start = resolve_location(start_text)
     finish = resolve_location(finish_text)
-    calls = sum(loc.source == "geocoder" for loc in (start, finish))
+    calls = sum(loc.source == "geocoder" and not loc.from_cache for loc in (start, finish))
     lap("geocode")
 
     if haversine_miles(start.lat, start.lon, finish.lat, finish.lon) < SAME_PLACE_MILES:

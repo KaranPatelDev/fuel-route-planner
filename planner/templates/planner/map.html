@@ -72,8 +72,10 @@
     line.addTo(map);
     const pin = (latlng, color) =>
       L.circleMarker(latlng, { radius: 9, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 });
-    pin([trip.start.lat, trip.start.lon], "#2e7d32").bindTooltip("Start: " + trip.start.label).addTo(map);
-    pin([trip.finish.lat, trip.finish.lon], "#c62828").bindTooltip("Finish: " + trip.finish.label).addTo(map);
+    // Leaflet renders string tooltips as HTML; labels can be third-party (geocoder) text.
+    const textNode = (text) => { const el = document.createElement("span"); el.textContent = text; return el; };
+    pin([trip.start.lat, trip.start.lon], "#2e7d32").bindTooltip(textNode("Start: " + trip.start.label)).addTo(map);
+    pin([trip.finish.lat, trip.finish.lon], "#c62828").bindTooltip(textNode("Finish: " + trip.finish.label)).addTo(map);
 
     for (const stop of trip.fuel_stops) {
       // Built with textContent: station names are data, never HTML.

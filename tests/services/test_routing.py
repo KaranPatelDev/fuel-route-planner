@@ -1,6 +1,7 @@
 import json
 import re
 
+import numpy as np
 import pytest
 import requests
 import responses
@@ -96,3 +97,44 @@ def test_failures_are_not_cached(osrm_fixture):
     responses.replace(responses.GET, OSRM, json=osrm_fixture)
     _, cached = get_route(NYC, PHL)
     assert not cached
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [1, 2],
+        "oops",
+        {
+            "code": "Ok",
+            "routes": [{"distance": 1, "duration": 1, "geometry": {"coordinates": [[-74.0, 40.7], [-75.1]]}}],
+        },
+        {
+            "code": "Ok",
+            "routes": [
+                {"distance": 1, "duration": 1, "geometry": {"coordinates": [[-74.0, 40.7], [None, None]]}}
+            ],
+        },
+    ],
+)
+@responses.activate
+def test_malformed_route_payload_is_unavailable(payload):
+    responses.get(OSRM, json=payload)
+    with pytest.raises(RoutingUnavailable):
+        get_route(NYC, PHL)
+
+
+@responses.activate
+def test_dense_geometry_is_decimated_before_caching():
+    lons = np.linspace(-74.0060, -74.2, 2000)  # ~10 mi with a point every ~26 ft
+    coords = [[float(x), 40.7128] for x in lons]
+    responses.get(
+        OSRM,
+        json={
+            "code": "Ok",
+            "routes": [{"distance": 16093.44, "duration": 600, "geometry": {"coordinates": coords}}],
+        },
+    )
+    route, _ = get_route(NYC, PHL)
+    cached, _ = get_route(NYC, PHL)
+    assert len(route.latlon) <= 25 and len(cached.latlon) == len(route.latlon)
+    assert route.latlon[0].tolist() == [40.7128, -74.006] and route.latlon[-1].tolist() == [40.7128, -74.2]

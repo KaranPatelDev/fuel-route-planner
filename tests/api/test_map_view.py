@@ -40,3 +40,9 @@ def test_map_sends_referrer_to_tile_server(client, fake_trip_result):
 def test_referrer_policy_header(client, fake_trip_result):
     r = client.get(URL, {"start": "a", "finish": "b"})
     assert r["Referrer-Policy"] == "strict-origin-when-cross-origin"
+
+
+def test_tooltips_do_not_render_labels_as_html(client, fake_trip_result):
+    """Leaflet treats string tooltips as HTML; Nominatim labels are third-party data."""
+    html = client.get(URL, {"start": "a", "finish": "b"}).content.decode()
+    assert 'bindTooltip("Start: "' not in html and 'bindTooltip(textNode("Start: "' in html

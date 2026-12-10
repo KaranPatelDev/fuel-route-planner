@@ -6,6 +6,7 @@ Accepted inputs, tried in order:
 3. anything else -> one Nominatim (OpenStreetMap) search, restricted to the US
 """
 
+import hashlib
 import logging
 import re
 from dataclasses import dataclass
@@ -13,7 +14,9 @@ from typing import Literal
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 
+from planner.geo.outline import point_in_us
 from planner.geo.places import get_place_lookup
 from planner.geo.states import LOWER48_STATES
 
@@ -34,6 +37,7 @@ class Location:
     lat: float
     lon: float
     source: Literal["coords", "places", "geocoder"]
+    from_cache: bool = False  # geocoder answer served from cache (no external call)
 
 
 def in_lower48(lat: float, lon: float) -> bool:
@@ -52,6 +56,8 @@ def resolve_location(text: str) -> Location:
             if in_lower48(lon, lat):
                 raise InvalidLocation(f"Coordinates look swapped; use 'lat,lon'. {_FORMAT_HINT}")
             raise OutsideServiceArea(f"'{text}' is outside the contiguous United States.")
+        if not point_in_us(lat, lon):  # the bounding box also covers parts of Canada and Mexico
+            raise OutsideServiceArea(f"'{text}' is outside the contiguous United States.")
         return Location(label=f"{lat:.5f},{lon:.5f}", lat=lat, lon=lon, source="coords")
 
     if match := _CITY_STATE.match(text):
@@ -66,6 +72,12 @@ def resolve_location(text: str) -> Location:
 
 def _geocode(text: str) -> Location:
     cfg = settings.FUEL_PLANNER
+    normalized = " ".join(text.lower().split())
+    key = "geo:v1:" + hashlib.sha1(normalized.encode()).hexdigest()
+    if (hit := cache.get(key)) is not None:
+        return Location(
+            label=hit["label"], lat=hit["lat"], lon=hit["lon"], source="geocoder", from_cache=True
+        )
     try:
         response = requests.get(
             cfg["GEOCODER_URL"],
@@ -81,10 +93,19 @@ def _geocode(text: str) -> Location:
             "The geocoding service is unavailable. Try 'City, ST' or 'lat,lon'."
         ) from exc
 
+    if not isinstance(results, list):
+        logger.warning("unexpected geocoder payload for %r: %s", text, str(results)[:300])
+        raise RoutingUnavailable("The geocoding service returned an invalid response.")
     if not results:
         raise InvalidLocation(f"Could not find '{text}'. {_FORMAT_HINT}")
-    top = results[0]
-    lat, lon = float(top["lat"]), float(top["lon"])
+    try:
+        top = results[0]
+        lat, lon = float(top["lat"]), float(top["lon"])
+        label = str(top.get("display_name") or text)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        logger.warning("unexpected geocoder result for %r: %s", text, str(results)[:300])
+        raise RoutingUnavailable("The geocoding service returned an invalid response.") from exc
     if not in_lower48(lat, lon):
         raise OutsideServiceArea(f"'{text}' resolved outside the contiguous United States.")
-    return Location(label=top.get("display_name", text), lat=lat, lon=lon, source="geocoder")
+    cache.set(key, {"label": label, "lat": lat, "lon": lon}, cfg["ROUTE_CACHE_TTL_S"])
+    return Location(label=label, lat=lat, lon=lon, source="geocoder")

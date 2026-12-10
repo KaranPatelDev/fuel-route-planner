@@ -95,3 +95,14 @@ def test_geometry_is_downsampled_and_lon_lat(trip_result_5000_points):
 def test_openapi_schema_lists_endpoint(api_client):
     r = api_client.get("/api/schema/", HTTP_ACCEPT="application/json")
     assert r.status_code == 200 and "/api/v1/route-plan/" in r.content.decode()
+
+
+def test_throttle_ignores_spoofed_forwarded_for(api_client, fake_trip_result, monkeypatch):
+    from rest_framework.throttling import AnonRateThrottle
+
+    monkeypatch.setattr(AnonRateThrottle, "THROTTLE_RATES", {"anon": "2/min"})
+    codes = [
+        api_client.get(URL, {"start": "a", "finish": "b"}, HTTP_X_FORWARDED_FOR=f"10.0.0.{i}").status_code
+        for i in range(3)
+    ]
+    assert codes == [200, 200, 429]

@@ -3,12 +3,12 @@
 A Django REST API that takes a start and finish anywhere in the contiguous USA and returns the driving route, the most cost-effective fuel stops for a truck with a **500-mile range at 10 MPG**, the total fuel cost, and an interactive map.
 
 - **One external API call per request**, made only for the route itself. Station and city coordinates are resolved offline, and repeated routes come from a cache with zero calls.
-- **Fast:** about 50–250 ms of server time for a cached route, plus about 1 second for the routing call on a new route.
+- **Fast:** about 20–200 ms of server time for a cached route, plus about 1 second for the routing call on a new route.
 - **Free and keyless:** routing uses the public OSRM server and maps use OpenStreetMap tiles. Clone and run it without signing up for anything.
 
 ```
 GET /api/v1/route-plan/?start=New York, NY&finish=Los Angeles, CA
-→ 2,810.5 mi · 6 fuel stops · $705.66 · external_api_calls: 1
+→ 2,810.5 mi · 6 fuel stops · $705.60 · external_api_calls: 1
 ```
 
 ![Route map: New York to Los Angeles](docs/map-ny-la.jpg)
@@ -41,7 +41,7 @@ Then open:
 - Map: <http://localhost:8000/api/v1/route-plan/map/?start=Chicago,%20IL&finish=Dallas,%20TX>
 - Swagger docs: <http://localhost:8000/api/docs/>
 
-**Tests:** `pytest` runs 102 tests in about 10 seconds. All HTTP is mocked, so no network is needed.
+**Tests:** `pytest` runs 131 tests in about 10 seconds. All HTTP is mocked, so no network is needed.
 
 **Postman:** import `postman/FuelRoutePlanner.postman_collection.json` (set `base_url`).
 
@@ -121,7 +121,7 @@ The price file contains city/state and highway-exit addresses (`I-44, EXIT 283 &
 | **stations loaded** | **6,422** |
 | US match rate | **96.9%** (204 unmatched, mostly unincorporated hamlets) |
 
-The same offline list resolves `City, ST` inputs, so the common request makes **exactly one** external call: the route. Free-text addresses fall back to one Nominatim (OpenStreetMap) lookup each, so a request never makes more than 3 calls.
+The same offline list resolves `City, ST` inputs, so the common request makes **exactly one** external call: the route. Free-text addresses fall back to one Nominatim (OpenStreetMap) lookup each, so a request never makes more than 3 calls. Lookups are cached for 24 h, as Nominatim's usage policy asks. Raw `lat,lon` input is checked against the Census US outline (`data/us_outline.json`), because the lower-48 bounding box also covers southern Canada and northern Mexico.
 
 ### 2. Stations along the route
 
@@ -139,8 +139,8 @@ A pure cheapest-fuel plan is mathematically optimal but impractical. On New York
 
 | New York → Los Angeles | stops | fuel cost |
 |---|---|---|
-| `stop_penalty_usd=0` (pure cheapest) | 15 | $698.63 |
-| `stop_penalty_usd=5` (default) | **6** | **$705.66** (+1.0%) |
+| `stop_penalty_usd=0` (pure cheapest) | 15 | $698.55 |
+| `stop_penalty_usd=5` (default) | **6** | **$705.60** (+1.0%) |
 
 The algorithm is an exact dynamic program. It relies on a known property of optimal refueling (Khuller, Malekian & Mestre, *To Fill or Not to Fill*, 2007): some optimal plan buys, at every stop, either **a full tank** or **just enough to reach the next stop**. So on arrival the tank holds one of three things: empty, "full minus the distance since the last fill-up", or the starting fuel. That keeps the state space small, and a cross-country plan takes tens of milliseconds.
 
@@ -151,7 +151,7 @@ The tests check it against an exhaustive brute-force solver on 300 random instan
 | | external calls | server time |
 |---|---|---|
 | New route (e.g. Chicago → Dallas) | 1 | ~1.2 s (≈1.1 s is the OSRM call) |
-| Same route again (cached 24 h) | **0** | ~50 ms (Chicago → Dallas), ~130–280 ms (New York → Los Angeles) |
+| Same route again (cached 24 h) | **0** | ~25 ms (Chicago → Dallas), ~100–200 ms (New York → Los Angeles) |
 | Start == finish | 0 | < 5 ms |
 
 Measured with `python manage.py bench_route "New York, NY" "Los Angeles, CA" --runs 3`.
@@ -177,7 +177,8 @@ Measured with `python manage.py bench_route "New York, NY" "Los Angeles, CA" --r
 | `ORS_API_KEY` | | only for `ors` |
 | `STOP_PENALTY_USD` | `5` | default per-stop cost |
 | `CORRIDOR_MILES` | `10` | maximum distance from the route to a station |
-| `API_RATE_LIMIT` | `60/min` | per-IP throttle (protects the free routing API) |
+| `API_RATE_LIMIT` | `60/min` | per-client throttle, per worker (protects the free routing API) |
+| `API_NUM_PROXIES` | `0` | trusted proxies in front of the app; `0` ignores the client-supplied `X-Forwarded-For` |
 
 ## Deployment
 
@@ -188,7 +189,7 @@ Measured with `python manage.py bench_route "New York, NY" "Los Angeles, CA" --r
 
 ```
 planner/
-  geo/           normalize.py · places.py (offline City,ST lookup) · geometry.py · states.py
+  geo/           normalize.py · places.py (offline City,ST lookup) · outline.py (point in US) · geometry.py · states.py
   stations_index.py   in-memory KD-tree corridor search
   optimizer.py        fill-or-just-enough DP with stop penalty
   services/      geocoding.py · routing.py (OSRM/ORS + cache) · trip.py (orchestration) · errors.py
@@ -196,7 +197,8 @@ planner/
   templates/planner/map.html   Leaflet map
   management/commands/  load_stations · bench_route
 scripts/build_places.py   Census Gazetteer → data/us_places.csv
-tests/                    102 tests (unit, service, API, performance, brute-force cross-checks)
+scripts/build_us_outline.py  Census nation outline → data/us_outline.json
+tests/                    131 tests (unit, service, API, performance, brute-force cross-checks)
 ```
 
 ## Future work

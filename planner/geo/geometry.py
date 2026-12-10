@@ -55,3 +55,21 @@ def to_unit_xyz(lat, lon) -> np.ndarray:
 def miles_to_chord(miles: float) -> float:
     """Unit-sphere chord length for a great-circle distance (for KD-tree radius queries)."""
     return float(2 * np.sin(miles / (2 * EARTH_RADIUS_MILES)))
+
+
+def decimate(latlon: np.ndarray, min_step_miles: float) -> np.ndarray:
+    """Drop points closer than ``min_step_miles`` (along the line) to the last kept point.
+
+    Keeps both endpoints. Used to bound the size of cached route geometry.
+    """
+    latlon = np.asarray(latlon, dtype=float)
+    if len(latlon) <= 2:
+        return latlon
+    cum = cumulative_miles(latlon)
+    keep, last = [0], 0.0
+    for i in range(1, len(latlon) - 1):
+        if cum[i] - last >= min_step_miles:
+            keep.append(i)
+            last = cum[i]
+    keep.append(len(latlon) - 1)
+    return latlon[keep]

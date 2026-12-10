@@ -14,6 +14,8 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 
+from planner.geo.geometry import decimate
+
 from .errors import RoutingUnavailable
 from .geocoding import Location
 
@@ -21,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 METERS_PER_MILE = 1609.344
 ORS_URL = "https://api.openrouteservice.org/v2/directions/driving-car/geojson"
+# Cached/returned geometry keeps at most one point per this many miles (bounds cache memory).
+ROUTE_MIN_STEP_MILES = 0.5
 
 
 @dataclass(frozen=True)
@@ -85,11 +89,14 @@ def _request(method: str, url: str, cfg: dict, **kwargs) -> dict:
 
 
 def _to_route(lonlat: list, meters: float, seconds: float, provider: str) -> Route:
-    coords = np.asarray(lonlat, dtype=float)
-    if coords.ndim != 2 or coords.shape[0] < 2:
-        raise RoutingUnavailable("The routing service returned an empty route.")
+    try:
+        coords = np.asarray(lonlat, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise RoutingUnavailable("The routing service returned malformed geometry.") from exc
+    if coords.ndim != 2 or coords.shape[0] < 2 or coords.shape[1] < 2 or not np.isfinite(coords).all():
+        raise RoutingUnavailable("The routing service returned an empty or malformed route.")
     return Route(
-        latlon=coords[:, ::-1].copy(),
+        latlon=decimate(coords[:, 1::-1], ROUTE_MIN_STEP_MILES),
         distance_miles=float(meters) / METERS_PER_MILE,
         duration_s=float(seconds),
         provider=provider,
@@ -106,11 +113,11 @@ def _fetch_osrm(start: Location, end: Location, cfg: dict) -> Route:
         headers={"User-Agent": cfg["HTTP_USER_AGENT"]},
     )
     try:
-        if data.get("code") != "Ok":
+        if not isinstance(data, dict) or data.get("code") != "Ok":
             raise KeyError(data.get("code"))
         best = data["routes"][0]
         return _to_route(best["geometry"]["coordinates"], best["distance"], best["duration"], "osrm")
-    except (KeyError, IndexError, TypeError) as exc:
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
         logger.warning("unexpected OSRM payload: %s", str(data)[:300])
         raise RoutingUnavailable("No drivable route was found between these locations.") from exc
 
@@ -129,6 +136,6 @@ def _fetch_ors(start: Location, end: Location, cfg: dict) -> Route:
         feature = data["features"][0]
         summary = feature["properties"]["summary"]
         return _to_route(feature["geometry"]["coordinates"], summary["distance"], summary["duration"], "ors")
-    except (KeyError, IndexError, TypeError) as exc:
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
         logger.warning("unexpected ORS payload: %s", str(data)[:300])
         raise RoutingUnavailable("No drivable route was found between these locations.") from exc

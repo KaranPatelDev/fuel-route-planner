@@ -115,3 +115,14 @@ def test_stop_penalty_defaults_from_settings_and_is_passed(
 def test_bad_stop_penalty_rejected(penalty):
     with pytest.raises(InvalidParameter):
         plan_trip("Big Cabin, OK", "Tomah, WI", stop_penalty_usd=penalty)
+
+
+def test_cached_geocode_is_not_counted_as_api_call(fake_route_cached, fake_index, monkeypatch):
+    from planner.services.geocoding import Location
+
+    locs = {
+        "a": Location("A", 35.0, -100.0, "geocoder", from_cache=True),
+        "b": Location("B", 35.0, -80.0, "geocoder", from_cache=False),
+    }
+    monkeypatch.setattr("planner.services.trip.resolve_location", lambda text: locs[text])
+    assert plan_trip("a", "b").external_api_calls == 1
