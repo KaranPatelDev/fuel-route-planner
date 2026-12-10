@@ -4,14 +4,8 @@ from decimal import Decimal
 import pytest
 from django.core.management import call_command
 
-from planner.geo.places import PlaceLookup
 from planner.models import FuelStation
 from planner.stations_loader import parse_station_rows
-
-
-@pytest.fixture
-def place_lookup(fixtures_dir):
-    return PlaceLookup.from_csv(fixtures_dir / "places_small.csv")
 
 
 @pytest.fixture

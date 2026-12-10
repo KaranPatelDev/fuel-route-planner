@@ -24,3 +24,17 @@ def _clear_cache():
     cache.clear()
     yield
     cache.clear()
+
+
+@pytest.fixture
+def place_lookup(fixtures_dir):
+    from planner.geo.places import PlaceLookup
+
+    return PlaceLookup.from_csv(fixtures_dir / "places_small.csv")
+
+
+@pytest.fixture
+def place_lookup_fixture(monkeypatch, place_lookup):
+    """Route all runtime City, ST lookups to the small fixture file."""
+    monkeypatch.setattr("planner.services.geocoding.get_place_lookup", lambda: place_lookup)
+    return place_lookup
