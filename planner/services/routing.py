@@ -50,7 +50,7 @@ def get_route(start: Location, end: Location) -> tuple[Route, bool]:
     cache.set(
         key,
         {
-            "latlon": route.latlon.tolist(),
+            "latlon": route.latlon,
             "distance_miles": route.distance_miles,
             "duration_s": route.duration_s,
             "provider": route.provider,

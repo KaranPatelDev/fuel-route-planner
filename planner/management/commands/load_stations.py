@@ -8,6 +8,7 @@ from django.db import transaction
 
 from planner.geo.places import get_place_lookup
 from planner.models import FuelStation
+from planner.stations_index import reset_station_index
 from planner.stations_loader import parse_station_rows
 
 
@@ -27,6 +28,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             FuelStation.objects.all().delete()
             FuelStation.objects.bulk_create(result.stations, batch_size=1000)
+        reset_station_index()
 
         self.stdout.write(
             self.style.SUCCESS(

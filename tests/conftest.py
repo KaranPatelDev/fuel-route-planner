@@ -21,9 +21,13 @@ def api_client():
 def _clear_cache():
     from django.core.cache import cache
 
+    from planner.stations_index import reset_station_index
+
     cache.clear()
+    reset_station_index()
     yield
     cache.clear()
+    reset_station_index()
 
 
 @pytest.fixture
