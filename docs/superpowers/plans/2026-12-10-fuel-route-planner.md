@@ -141,22 +141,26 @@ Normalization rules (exact, applied in order):
 - [ ] **Step 1: Write failing tests**
 
 ```python
-@pytest.mark.parametrize("raw,strip,expected", [
-    ("St. Louis city", True, "SAINT LOUIS"),
-    ("Big Cabin town", True, "BIG CABIN"),
-    ("Ft. Worth", False, "FORT WORTH"),
-    ("Mt Vernon", False, "MOUNT VERNON"),
-    ("Winston-Salem city", True, "WINSTON SALEM"),
-    ("  tomah  ", False, "TOMAH"),
-])
+@pytest.mark.parametrize(
+    "raw,strip,expected",
+    [
+        ("St. Louis city", True, "SAINT LOUIS"),
+        ("Big Cabin town", True, "BIG CABIN"),
+        ("Ft. Worth", False, "FORT WORTH"),
+        ("Mt Vernon", False, "MOUNT VERNON"),
+        ("Winston-Salem city", True, "WINSTON SALEM"),
+        ("  tomah  ", False, "TOMAH"),
+    ],
+)
 def test_normalize(raw, strip, expected):
     assert normalize_place_name(raw, strip_lsad=strip) == expected
+
 
 def test_lookup_hits_and_misses(fixtures_dir):
     pl = PlaceLookup.from_csv(fixtures_dir / "places_small.csv")
     lat, lon = pl.lookup("Big Cabin", "OK")
     assert lat == pytest.approx(36.54, abs=0.05) and lon == pytest.approx(-95.22, abs=0.05)
-    assert pl.lookup("Big Cabin", "TX") is None      # state matters
+    assert pl.lookup("Big Cabin", "TX") is None  # state matters
     assert pl.lookup("Nowhere", "OK") is None
     assert pl.lookup("big cabin", "ok") is not None  # case-insensitive
 ```
@@ -196,14 +200,17 @@ def test_duplicate_ids_keep_lowest_price(place_lookup, station_rows):
     assert by_id[20].retail_price == Decimal("3.799")
     assert res.duplicates_merged == 1 and res.rows_read == 4
 
+
 def test_unmatched_cities_are_skipped_and_reported(place_lookup, station_rows):
     res = parse_station_rows(station_rows, place_lookup)
     assert 9 not in {s.opis_id for s in res.stations}
     assert ("Atlantis", "WI") in res.unmatched
 
+
 def test_stations_get_coordinates(place_lookup, station_rows):
     s = next(s for s in parse_station_rows(station_rows, place_lookup).stations if s.opis_id == 7)
     assert s.lat == pytest.approx(36.54, abs=0.05)
+
 
 @pytest.mark.django_db
 def test_command_is_idempotent(fixtures_dir, monkeypatch, place_lookup):
@@ -243,11 +250,13 @@ def test_command_is_idempotent(fixtures_dir, monkeypatch, place_lookup):
 def test_haversine_nyc_la():
     assert haversine_miles(40.7128, -74.0060, 34.0522, -118.2437) == pytest.approx(2445, abs=5)
 
+
 def test_cumulative_is_monotonic_and_sums():
     pts = np.array([[35.0, -100.0], [35.0, -99.0], [35.0, -98.0]])
     cum = cumulative_miles(pts)
     assert cum[0] == 0 and np.all(np.diff(cum) > 0)
     assert cum[-1] == pytest.approx(2 * haversine_miles(35, -100, 35, -99), rel=1e-9)
+
 
 def test_densify_caps_spacing():
     pts = np.array([[35.0, -100.0], [35.0, -90.0]])
@@ -282,27 +291,38 @@ Algorithm for `stations_along_route` (pinned for speed):
 - [ ] **Step 1: Write failing tests**
 
 ```python
-ROUTE = np.array([[35.0, -100.0], [35.0, -90.0]])   # straight east-west line, ~566 mi
+ROUTE = np.array([[35.0, -100.0], [35.0, -90.0]])  # straight east-west line, ~566 mi
+
 
 def make_index(*rows):
-    return StationIndex([dict(opis_id=i, name=f"S{i}", address="", city="", state="OK",
-                              retail_price=p, lat=lat, lon=lon) for i, (lat, lon, p) in enumerate(rows, 1)])
+    return StationIndex(
+        [
+            dict(opis_id=i, name=f"S{i}", address="", city="", state="OK", retail_price=p, lat=lat, lon=lon)
+            for i, (lat, lon, p) in enumerate(rows, 1)
+        ]
+    )
+
 
 def test_station_near_route_is_included_with_mile_marker():
     [s] = make_index((35.05, -95.0, 3.0)).stations_along_route(ROUTE, cumulative_miles(ROUTE), 10)
     assert s.mile == pytest.approx(haversine_miles(35, -100, 35, -95), abs=1.0)
     assert s.offset_miles == pytest.approx(3.45, abs=0.2)
 
+
 def test_station_far_from_route_is_excluded():
     assert make_index((36.0, -95.0, 3.0)).stations_along_route(ROUTE, cumulative_miles(ROUTE), 10) == []
+
 
 def test_results_sorted_by_mile():
     idx = make_index((35.0, -92.0, 3.0), (35.0, -98.0, 3.5))
     miles = [s.mile for s in idx.stations_along_route(ROUTE, cumulative_miles(ROUTE), 10)]
     assert miles == sorted(miles)
 
+
 def test_same_point_stations_keep_cheapest():
-    [s] = make_index((35.0, -95.0, 3.9), (35.0, -95.0, 3.1)).stations_along_route(ROUTE, cumulative_miles(ROUTE), 10)
+    [s] = make_index((35.0, -95.0, 3.9), (35.0, -95.0, 3.1)).stations_along_route(
+        ROUTE, cumulative_miles(ROUTE), 10
+    )
     assert s.price == 3.1
 ```
 
@@ -351,32 +371,40 @@ def test_no_stops_when_within_range():
     plan = plan_fuel_stops([st(100, 3.0)], 300, start_fuel_miles=500, **K)
     assert plan.stops == [] and plan.total_cost == 0
 
+
 def test_buys_only_enough_to_reach_cheaper_station():
     plan = plan_fuel_stops([st(100, 4.0), st(300, 3.0)], 700, start_fuel_miles=150, **K)
     assert [(s.station.mile, round(s.gallons, 2)) for s in plan.stops] == [(100, 15.0), (300, 40.0)]
-    assert plan.total_cost == pytest.approx(15 * 4.0 + 40 * 3.0)       # 180.0
+    assert plan.total_cost == pytest.approx(15 * 4.0 + 40 * 3.0)  # 180.0
+
 
 def test_fills_up_when_current_is_cheapest_in_range():
     plan = plan_fuel_stops([st(100, 3.0), st(550, 4.0)], 1000, start_fuel_miles=100, **K)
     assert [round(s.gallons, 2) for s in plan.stops] == [50.0, 40.0]
-    assert plan.total_cost == pytest.approx(50 * 3.0 + 40 * 4.0)       # 310.0
+    assert plan.total_cost == pytest.approx(50 * 3.0 + 40 * 4.0)  # 310.0
+
 
 def test_when_filling_moves_to_cheapest_reachable_not_nearest():
     plan = plan_fuel_stops([st(0.5, 3.0), st(200, 4.0), st(400, 3.5)], 900, start_fuel_miles=10, **K)
     assert [s.station.mile for s in plan.stops] == [0.5, 400]
+
 
 def test_raises_when_gap_exceeds_range():
     with pytest.raises(NoFeasiblePlan) as e:
         plan_fuel_stops([st(100, 3.0), st(700, 3.0)], 900, start_fuel_miles=500, **K)
     assert (e.value.gap_start_mile, e.value.gap_end_mile) == (100, 700)
 
+
 def test_raises_when_first_station_unreachable():
     with pytest.raises(NoFeasiblePlan):
         plan_fuel_stops([st(80, 3.0)], 600, start_fuel_miles=50, **K)
 
+
 def test_never_exceeds_tank_and_never_runs_dry():
     rng = random.Random(7)
-    stations = sorted((st(rng.uniform(0, 2800), rng.uniform(2.7, 6.4)) for _ in range(400)), key=lambda s: s.mile)
+    stations = sorted(
+        (st(rng.uniform(0, 2800), rng.uniform(2.7, 6.4)) for _ in range(400)), key=lambda s: s.mile
+    )
     plan = plan_fuel_stops(stations, 2800, start_fuel_miles=500, **K)
     for s in plan.stops:
         assert s.fuel_on_arrival_gallons >= -1e-6 and s.fuel_on_arrival_gallons + s.gallons <= 50 + 1e-6
@@ -417,30 +445,44 @@ def test_coordinates_input():
     loc = resolve_location("40.7128, -74.0060")
     assert (loc.source, loc.lat, loc.lon) == ("coords", 40.7128, -74.006)
 
+
 def test_swapped_coordinates_rejected():
     with pytest.raises(InvalidLocation, match="swapped"):
         resolve_location("-74.0060,40.7128")
 
+
 def test_city_state_offline_makes_no_http_call(place_lookup_fixture):
-    with responses.RequestsMock():                     # any real request would error
+    with responses.RequestsMock():  # any real request would error
         loc = resolve_location("Big Cabin, OK")
     assert loc.source == "places"
+
 
 def test_non_us_state_code_rejected():
     with pytest.raises(OutsideServiceArea):
         resolve_location("Toronto, ON")
 
+
 def test_coordinates_outside_usa_rejected():
     with pytest.raises(OutsideServiceArea):
         resolve_location("51.5,-0.12")
 
+
 @responses.activate
 def test_free_text_uses_geocoder_once():
-    responses.get(re.compile(r"https://api\.openrouteservice\.org/geocode/search.*"),
-                  json={"features": [{"geometry": {"coordinates": [-77.0365, 38.8977]},
-                                      "properties": {"label": "White House, Washington, DC, USA"}}]})
+    responses.get(
+        re.compile(r"https://api\.openrouteservice\.org/geocode/search.*"),
+        json={
+            "features": [
+                {
+                    "geometry": {"coordinates": [-77.0365, 38.8977]},
+                    "properties": {"label": "White House, Washington, DC, USA"},
+                }
+            ]
+        },
+    )
     loc = resolve_location("1600 Pennsylvania Ave NW Washington")
     assert loc.source == "geocoder" and len(responses.calls) == 1
+
 
 @responses.activate
 def test_unknown_free_text_is_invalid():
@@ -475,9 +517,10 @@ def test_ors_route_parsed(ors_fixture):
     responses.post("https://api.openrouteservice.org/v2/directions/driving-car/geojson", json=ors_fixture)
     route, cached = get_route(NYC, PHL)
     assert not cached and route.provider == "ors"
-    assert route.latlon[0].tolist() == pytest.approx([40.7128, -74.006], abs=1e-2)   # lat first
+    assert route.latlon[0].tolist() == pytest.approx([40.7128, -74.006], abs=1e-2)  # lat first
     meters = ors_fixture["features"][0]["properties"]["summary"]["distance"]
     assert route.distance_miles == pytest.approx(meters / 1609.344)
+
 
 @responses.activate
 def test_second_identical_request_hits_cache(ors_fixture):
@@ -486,13 +529,22 @@ def test_second_identical_request_hits_cache(ors_fixture):
     _, cached = get_route(NYC, PHL)
     assert cached and len(responses.calls) == 1
 
-@pytest.mark.parametrize("kwargs", [dict(status=429, json={"error": "quota"}), dict(status=503, body="down"),
-                                    dict(body=requests.ConnectTimeout()), dict(status=200, json={"oops": 1})])
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(status=429, json={"error": "quota"}),
+        dict(status=503, body="down"),
+        dict(body=requests.ConnectTimeout()),
+        dict(status=200, json={"oops": 1}),
+    ],
+)
 @responses.activate
 def test_provider_failures_raise_routing_unavailable(kwargs):
     responses.post(re.compile(r".*/directions/.*"), **kwargs)
     with pytest.raises(RoutingUnavailable):
         get_route(NYC, PHL)
+
 
 @responses.activate
 def test_osrm_provider(settings, osrm_fixture):
@@ -535,12 +587,15 @@ def test_plan_trip_city_inputs_one_api_call(fake_route, fake_index, place_lookup
     assert res.external_api_calls == 1 and len(res.plan.stops) >= 2
     assert set(res.timings_ms) == {"geocode", "route", "corridor", "optimize", "total"}
 
+
 def test_cached_route_reports_zero_calls(fake_route_cached, fake_index, place_lookup_fixture):
     assert plan_trip("Big Cabin, OK", "Tomah, WI").external_api_calls == 0
+
 
 def test_same_start_and_finish(fake_index, place_lookup_fixture):
     res = plan_trip("Big Cabin, OK", "Big Cabin, OK")
     assert res.plan.stops == [] and res.plan.total_cost == 0 and res.external_api_calls == 0
+
 
 @pytest.mark.parametrize("pct", [0, -5, 101])
 def test_bad_start_fuel_rejected(pct):
@@ -610,33 +665,41 @@ def test_get_success_shape(api_client, fake_trip_result):
     assert body["summary"]["total_fuel_cost_usd"] == round(fake_trip_result.plan.total_cost, 2)
     assert r["X-External-API-Calls"] == "1"
 
+
 def test_post_json_equivalent_to_get(api_client, fake_trip_result):
-    r = api_client.post("/api/v1/route-plan/", {"start": "Chicago, IL", "finish": "Dallas, TX"}, format="json")
+    r = api_client.post(
+        "/api/v1/route-plan/", {"start": "Chicago, IL", "finish": "Dallas, TX"}, format="json"
+    )
     assert r.status_code == 200
+
 
 def test_missing_finish_is_400(api_client):
     r = api_client.get("/api/v1/route-plan/", {"start": "Chicago, IL"})
     assert r.status_code == 400 and r.json()["error"] == "invalid_request"
+
 
 def test_outside_area_returns_400(api_client, monkeypatch):
     monkeypatch.setattr("planner.api.views.plan_trip", Mock(side_effect=OutsideServiceArea("x")))
     r = api_client.get("/api/v1/route-plan/", {"start": "Toronto, ON", "finish": "Dallas, TX"})
     assert r.status_code == 400 and r.json()["error"] == "outside_service_area"
 
+
 def test_infeasible_returns_422(api_client, monkeypatch):
     monkeypatch.setattr("planner.api.views.plan_trip", Mock(side_effect=NoFeasiblePlan(100.0, 700.0)))
     body = api_client.get("/api/v1/route-plan/", {"start": "a", "finish": "b"}).json()
     assert body["error"] == "no_feasible_plan" and body["gap_end_mile"] == 700.0
+
 
 def test_routing_error_returns_502(api_client, monkeypatch):
     monkeypatch.setattr("planner.api.views.plan_trip", Mock(side_effect=RoutingUnavailable("x")))
     r = api_client.get("/api/v1/route-plan/", {"start": "a", "finish": "b"})
     assert r.status_code == 502 and r.json()["error"] == "routing_unavailable"
 
+
 def test_geometry_is_downsampled_and_lon_lat(trip_result_5000_points):
     payload = build_trip_payload(trip_result_5000_points, start_query="a", finish_query="b", map_url="u")
     coords = payload["route"]["geometry"]["coordinates"]
-    assert len(coords) <= 1500 and coords[0][0] < 0          # lon first (negative in USA)
+    assert len(coords) <= 1500 and coords[0][0] < 0  # lon first (negative in USA)
 ```
 
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS; open `http://127.0.0.1:8000/api/docs/` and confirm the endpoint + example render.
@@ -663,7 +726,10 @@ def test_map_renders(client, fake_trip_result):
     html = r.content.decode()
     assert r.status_code == 200 and "leaflet" in html.lower() and 'id="trip-data"' in html
 
-def test_map_escapes_station_names(client, trip_result_with_script_name):   # a stop named "<script>alert(1)</script>"
+
+def test_map_escapes_station_names(
+    client, trip_result_with_script_name
+):  # a stop named "<script>alert(1)</script>"
     html = client.get("/api/v1/route-plan/map/", {"start": "a", "finish": "b"}).content.decode()
     assert "<script>alert(1)</script>" not in html
 ```
@@ -742,7 +808,9 @@ CMD ["gunicorn", "config.wsgi:application", "-c", "gunicorn.conf.py"]
 def post_worker_init(worker):
     from planner.geo.places import get_place_lookup
     from planner.stations_index import get_station_index
-    get_place_lookup(); get_station_index()
+
+    get_place_lookup()
+    get_station_index()
 ```
 
 `.dockerignore`: `.venv .git .env __pycache__ *.stackdump db.sqlite3 docs tests postman .github`.
