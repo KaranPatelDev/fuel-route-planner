@@ -1,0 +1,7 @@
+"""US state code sets."""
+
+LOWER48_STATES: frozenset[str] = frozenset(
+    "AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY "
+    "NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split()
+)
+US_STATES: frozenset[str] = LOWER48_STATES | {"AK", "HI"}
