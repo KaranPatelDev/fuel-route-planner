@@ -140,6 +140,14 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 3600
     SECURE_CONTENT_TYPE_NOSNIFF = True
 
+SILENCED_SYSTEM_CHECKS = [
+    # Stateless JSON API: no cookies, sessions or auth, so there is nothing for CSRF to protect.
+    "security.W003",
+    # Hosted on a shared platform subdomain we don't control; HSTS includeSubDomains/preload don't apply.
+    "security.W005",
+    "security.W021",
+]
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

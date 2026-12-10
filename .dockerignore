@@ -1,0 +1,14 @@
+.venv
+.git
+.env
+.superpowers
+**/__pycache__
+*.stackdump
+db.sqlite3
+staticfiles
+docs
+tests
+postman
+.github
+.pytest_cache
+.ruff_cache
