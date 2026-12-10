@@ -2,6 +2,7 @@ import logging
 import time
 from urllib.parse import urlencode
 
+from django.shortcuts import render
 from django.urls import reverse
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 from rest_framework.response import Response
@@ -127,6 +128,19 @@ class RoutePlanView(APIView):
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
         return _respond(*run_plan(request, data))
+
+
+class RoutePlanMapView(APIView):
+    """Same inputs as the JSON endpoint, rendered as an interactive Leaflet map."""
+
+    @extend_schema(exclude=True)
+    def get(self, request):
+        http_status, body, _, _ = run_plan(request, request.query_params.dict())
+        if http_status != 200:
+            detail = body.get("detail")
+            message = detail if isinstance(detail, str) else "Both 'start' and 'finish' are required."
+            return render(request, "planner/map.html", {"message": message}, status=http_status)
+        return render(request, "planner/map.html", {"payload": body})
 
 
 class HealthView(APIView):

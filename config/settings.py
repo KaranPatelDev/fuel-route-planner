@@ -95,6 +95,9 @@ STORAGES = {
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# OpenStreetMap tile servers require a Referer; send the origin (never the path/query) cross-site.
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"]
     + (["rest_framework.renderers.BrowsableAPIRenderer"] if DEBUG else []),

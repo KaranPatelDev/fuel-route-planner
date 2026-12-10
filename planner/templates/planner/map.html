@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>{% if payload %}{{ payload.start.label }} → {{ payload.finish.label }} · {% endif %}Fuel Route Planner</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    #map { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+    .panel { position: absolute; z-index: 1000; top: 12px; right: 12px; width: 320px; max-height: calc(100% - 24px);
+             overflow: auto; background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.25);
+             padding: 14px 16px; font-size: 14px; line-height: 1.4; }
+    .panel h1 { font-size: 16px; margin: 0 0 8px; }
+    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+    .kpi { background: #f4f6f8; border-radius: 8px; padding: 8px; }
+    .kpi b { display: block; font-size: 18px; }
+    .kpi span { color: #555; font-size: 12px; }
+    ol { padding-left: 20px; margin: 6px 0 0; }
+    li { margin-bottom: 6px; }
+    .muted { color: #666; font-size: 12px; }
+    .stop-icon { background: #1565c0; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 22px !important;
+                 height: 22px !important; line-height: 22px; text-align: center; font-weight: 700; font-size: 12px;
+                 box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+    .error { max-width: 560px; margin: 80px auto; padding: 24px; border-radius: 10px; background: #fff3f3;
+             border: 1px solid #f0b4b4; }
+  </style>
+</head>
+<body>
+{% if payload %}
+  <div id="map"></div>
+  <div class="panel">
+    <h1>{{ payload.start.label }} → {{ payload.finish.label }}</h1>
+    <div class="kpis">
+      <div class="kpi"><b>${{ payload.summary.total_fuel_cost_usd|floatformat:2 }}</b><span>fuel cost</span></div>
+      <div class="kpi"><b>{{ payload.summary.number_of_stops }}</b><span>fuel stops</span></div>
+      <div class="kpi"><b>{{ payload.summary.total_distance_miles|floatformat:0 }} mi</b><span>distance</span></div>
+      <div class="kpi"><b>{{ payload.summary.total_gallons_purchased|floatformat:1 }} gal</b><span>purchased</span></div>
+    </div>
+    <ol>
+      {% for stop in payload.fuel_stops %}
+        <li><b>{{ stop.name }}</b>, {{ stop.city }}, {{ stop.state }}<br>
+          <span class="muted">mile {{ stop.mile_marker|floatformat:0 }} · ${{ stop.price_per_gallon|floatformat:3 }}/gal ·
+            {{ stop.gallons_purchased|floatformat:1 }} gal · ${{ stop.cost_usd|floatformat:2 }}</span></li>
+      {% empty %}
+        <li class="muted">No fuel stop needed: the starting fuel covers the trip.</li>
+      {% endfor %}
+    </ol>
+    <p class="muted">Range {{ payload.summary.vehicle.max_range_miles }} mi · {{ payload.summary.vehicle.mpg }} MPG ·
+      start fuel {{ payload.summary.vehicle.start_fuel_pct|floatformat:0 }}% ·
+      {{ payload.meta.external_api_calls }} external API call{{ payload.meta.external_api_calls|pluralize }} ·
+      {{ payload.meta.timings_ms.total|floatformat:0 }} ms</p>
+  </div>
+  {{ payload|json_script:"trip-data" }}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    const trip = JSON.parse(document.getElementById("trip-data").textContent);
+    const map = L.map("map");
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map);
+
+    // Set the view before adding vector layers: Leaflet's SVG renderer needs map bounds on add.
+    const line = L.geoJSON(trip.route, { style: { color: "#1565c0", weight: 5, opacity: 0.8 } });
+    // Extra right padding keeps the route clear of the summary panel on wide screens.
+    const panelPad = window.innerWidth > 900 ? 360 : 30;
+    map.fitBounds(line.getBounds(), { paddingTopLeft: [30, 30], paddingBottomRight: [panelPad, 30] });
+    line.addTo(map);
+    const pin = (latlng, color) =>
+      L.circleMarker(latlng, { radius: 9, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 });
+    pin([trip.start.lat, trip.start.lon], "#2e7d32").bindTooltip("Start: " + trip.start.label).addTo(map);
+    pin([trip.finish.lat, trip.finish.lon], "#c62828").bindTooltip("Finish: " + trip.finish.label).addTo(map);
+
+    for (const stop of trip.fuel_stops) {
+      // Built with textContent: station names are data, never HTML.
+      const popup = document.createElement("div");
+      const title = document.createElement("b");
+      title.textContent = stop.order + ". " + stop.name;
+      const body = document.createElement("div");
+      body.textContent = stop.city + ", " + stop.state + " · mile " + stop.mile_marker.toFixed(0) + " · $" +
+        stop.price_per_gallon.toFixed(3) + "/gal · " + stop.gallons_purchased.toFixed(1) + " gal = $" +
+        stop.cost_usd.toFixed(2);
+      popup.append(title, body);
+      L.marker([stop.lat, stop.lon], {
+        icon: L.divIcon({ className: "stop-icon", html: String(stop.order), iconSize: [22, 22] }),
+      }).bindPopup(popup).addTo(map);
+    }
+  </script>
+{% else %}
+  <div class="error">
+    <h1>Could not plan this route</h1>
+    <p>{{ message }}</p>
+    <p class="muted">Use <code>?start=City, ST&amp;finish=City, ST</code> or <code>lat,lon</code> values.</p>
+  </div>
+{% endif %}
+</body>
+</html>
