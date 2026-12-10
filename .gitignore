@@ -1,0 +1,10 @@
+.venv/
+.env
+db.sqlite3
+__pycache__/
+*.pyc
+staticfiles/
+*.stackdump
+.superpowers/
+.pytest_cache/
+.ruff_cache/
