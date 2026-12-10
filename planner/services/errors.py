@@ -15,3 +15,7 @@ class OutsideServiceArea(PlannerError):
 
 class RoutingUnavailable(PlannerError):
     """The external routing/geocoding service failed or returned an unusable answer."""
+
+
+class InvalidParameter(PlannerError):
+    """A request parameter other than a location is out of range."""
