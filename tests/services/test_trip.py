@@ -91,3 +91,27 @@ def test_mileage_is_scaled_to_provider_road_distance(monkeypatch, fake_index, pl
     res = plan_trip("Big Cabin, OK", "Tomah, WI")
     assert res.plan.total_gallons_used == pytest.approx(road_miles / 10)
     assert res.plan.total_gallons_purchased == pytest.approx((road_miles - 500) / 10)
+
+
+def test_stop_penalty_defaults_from_settings_and_is_passed(
+    monkeypatch, fake_route, fake_index, place_lookup_fixture
+):
+    seen = []
+    import planner.services.trip as trip
+
+    real = trip.plan_fuel_stops
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs["stop_penalty_usd"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(trip, "plan_fuel_stops", spy)
+    default = plan_trip("Big Cabin, OK", "Tomah, WI")
+    plan_trip("Big Cabin, OK", "Tomah, WI", stop_penalty_usd=0)
+    assert seen == [5.0, 0.0] and default.stop_penalty_usd == 5.0
+
+
+@pytest.mark.parametrize("penalty", [-1, 1001])
+def test_bad_stop_penalty_rejected(penalty):
+    with pytest.raises(InvalidParameter):
+        plan_trip("Big Cabin, OK", "Tomah, WI", stop_penalty_usd=penalty)

@@ -50,14 +50,23 @@ def run_plan(request, data) -> tuple[int, dict, TripResult | None, float]:
         return 400, {"error": "invalid_request", "detail": serializer.errors}, None, started
     v = serializer.validated_data
     try:
-        result = plan_trip(v["start"], v["finish"], start_fuel_pct=v.get("start_fuel_pct"))
+        result = plan_trip(
+            v["start"],
+            v["finish"],
+            start_fuel_pct=v.get("start_fuel_pct"),
+            stop_penalty_usd=v.get("stop_penalty_usd"),
+        )
     except (PlannerError, NoFeasiblePlan) as exc:
         http_status, body = error_body(exc)
         logger.info("route_plan rejected start=%r finish=%r error=%s", v["start"], v["finish"], body["error"])
         return http_status, body, None, started
 
     query = urlencode(
-        {k: data[k] for k in ("start", "finish", "start_fuel_pct") if data.get(k) not in (None, "")}
+        {
+            k: data[k]
+            for k in ("start", "finish", "start_fuel_pct", "stop_penalty_usd")
+            if data.get(k) not in (None, "")
+        }
     )
     map_url = request.build_absolute_uri(reverse("route-plan") + "map/?" + query)
     payload = build_trip_payload(result, start_query=v["start"], finish_query=v["finish"], map_url=map_url)
@@ -100,6 +109,9 @@ class RoutePlanView(APIView):
             OpenApiParameter("start", str, required=True, description="'City, ST', 'lat,lon', or address"),
             OpenApiParameter("finish", str, required=True, description="'City, ST', 'lat,lon', or address"),
             OpenApiParameter("start_fuel_pct", float, required=False, description="Default 100"),
+            OpenApiParameter(
+                "stop_penalty_usd", float, required=False, description="Default 5; 0 = pure cheapest fuel"
+            ),
         ],
         examples=[OpenApiExample("Chicago to Dallas (trimmed)", value=_EXAMPLE, response_only=True)],
         responses={200: dict, 400: dict, 422: dict, 502: dict},

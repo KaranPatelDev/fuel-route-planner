@@ -25,6 +25,7 @@ def make_trip_result(n_points: int = 50, stop_name: str = "PILOT #1") -> TripRes
         route=Route(latlon=latlon, distance_miles=961.5, duration_s=50_000, provider="osrm"),
         plan=FuelPlan(stops=stops, total_gallons_purchased=60.0, total_cost=183.0, total_gallons_used=96.15),
         start_fuel_pct=100,
+        stop_penalty_usd=5.0,
         corridor_station_count=42,
         external_api_calls=1,
         route_cached=False,

@@ -117,6 +117,8 @@ FUEL_PLANNER = {
     "MPG": 10,
     "CORRIDOR_MILES": float(env("CORRIDOR_MILES", "10")),
     "DEFAULT_START_FUEL_PCT": 100,
+    # Cost assigned to each extra stop (driver time) so the plan avoids 1-gallon top-ups; 0 = pure cheapest.
+    "STOP_PENALTY_USD": float(env("STOP_PENALTY_USD", "5")),
     "ROUTING_PROVIDER": env("ROUTING_PROVIDER", "osrm"),
     "ORS_API_KEY": env("ORS_API_KEY"),
     "OSRM_BASE_URL": env("OSRM_BASE_URL", "https://router.project-osrm.org"),

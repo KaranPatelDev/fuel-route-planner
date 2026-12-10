@@ -24,17 +24,30 @@ class TripResult:
     route: Route
     plan: FuelPlan
     start_fuel_pct: float
+    stop_penalty_usd: float
     corridor_station_count: int
     external_api_calls: int
     route_cached: bool
     timings_ms: dict[str, float]
 
 
-def plan_trip(start_text: str, finish_text: str, *, start_fuel_pct: float | None = None) -> TripResult:
+MAX_STOP_PENALTY_USD = 1000.0
+
+
+def plan_trip(
+    start_text: str,
+    finish_text: str,
+    *,
+    start_fuel_pct: float | None = None,
+    stop_penalty_usd: float | None = None,
+) -> TripResult:
     cfg = settings.FUEL_PLANNER
     pct = cfg["DEFAULT_START_FUEL_PCT"] if start_fuel_pct is None else float(start_fuel_pct)
     if not 0 < pct <= 100:
         raise InvalidParameter("start_fuel_pct must be greater than 0 and at most 100.")
+    penalty = cfg["STOP_PENALTY_USD"] if stop_penalty_usd is None else float(stop_penalty_usd)
+    if not 0 <= penalty <= MAX_STOP_PENALTY_USD:
+        raise InvalidParameter(f"stop_penalty_usd must be between 0 and {MAX_STOP_PENALTY_USD:.0f}.")
 
     timings: dict[str, float] = {}
     t0 = last = time.perf_counter()
@@ -76,6 +89,7 @@ def plan_trip(start_text: str, finish_text: str, *, start_fuel_pct: float | None
         max_range_miles=cfg["MAX_RANGE_MILES"],
         mpg=cfg["MPG"],
         start_fuel_miles=pct / 100 * cfg["MAX_RANGE_MILES"],
+        stop_penalty_usd=penalty,
     )
     lap("optimize")
     timings["total"] = round((time.perf_counter() - t0) * 1000, 1)
@@ -86,6 +100,7 @@ def plan_trip(start_text: str, finish_text: str, *, start_fuel_pct: float | None
         route=route,
         plan=plan,
         start_fuel_pct=pct,
+        stop_penalty_usd=penalty,
         corridor_station_count=len(stations),
         external_api_calls=calls,
         route_cached=cached,

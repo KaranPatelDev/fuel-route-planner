@@ -28,6 +28,7 @@ def test_get_success_shape(api_client, fake_trip_result):
         "start_fuel_pct": 100,
     }
     assert body["start"]["query"] == "Chicago, IL"
+    assert body["summary"]["stop_penalty_usd"] == 5.0
     assert body["fuel_stops"][0]["order"] == 1 and body["fuel_stops"][0]["price_per_gallon"] == 3.1
     assert body["meta"]["external_api_calls"] == 1
     assert body["map_url"].startswith("http://testserver/api/v1/route-plan/map/?start=Chicago")
@@ -45,8 +46,8 @@ def test_start_fuel_pct_is_passed_through(api_client, monkeypatch):
 
     spy = Mock(return_value=make_trip_result())
     monkeypatch.setattr("planner.api.views.plan_trip", spy)
-    api_client.get(URL, {"start": "a", "finish": "b", "start_fuel_pct": "25"})
-    spy.assert_called_once_with("a", "b", start_fuel_pct=25.0)
+    api_client.get(URL, {"start": "a", "finish": "b", "start_fuel_pct": "25", "stop_penalty_usd": "0"})
+    spy.assert_called_once_with("a", "b", start_fuel_pct=25.0, stop_penalty_usd=0.0)
 
 
 def test_missing_finish_is_400(api_client):

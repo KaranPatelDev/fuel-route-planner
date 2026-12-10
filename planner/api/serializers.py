@@ -12,6 +12,10 @@ class RoutePlanRequestSerializer(serializers.Serializer):
     start_fuel_pct = serializers.FloatField(
         required=False, help_text="Fuel in the tank at departure, percent (default 100)"
     )
+    stop_penalty_usd = serializers.FloatField(
+        required=False,
+        help_text="Cost per extra stop used to avoid tiny top-ups (default 5; 0 = pure cheapest fuel)",
+    )
 
 
 def _downsample(latlon, max_points: int) -> list[list[float]]:
@@ -51,6 +55,7 @@ def build_trip_payload(
             "total_gallons_purchased": round(plan.total_gallons_purchased, 2),
             "total_fuel_cost_usd": round(plan.total_cost, 2),
             "number_of_stops": len(plan.stops),
+            "stop_penalty_usd": result.stop_penalty_usd,
         },
         "fuel_stops": [
             {
